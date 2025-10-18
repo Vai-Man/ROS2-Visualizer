@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ROS 2 Control Ecosystem Visualizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.4/d3.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            height: calc(100vh - 200px);
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .visualization-area {
+            display: flex;
+            flex-direction: column;
+            border: 2px solid #eee;
+            border-radius: 8px;
+            background: #fafafa;
+            overflow: hidden;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            padding: 15px;
+            background: #f0f0f0;
+            border-bottom: 1px solid #ddd;
+            flex-wrap: wrap;
+        }
+
+        .toolbar button {
+            padding: 8px 16px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s;
+        }
+
+        .toolbar button:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .toolbar input, .toolbar select {
+            padding: 8px 12px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        #visualization {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .node {
+            cursor: pointer;
+        }
+
+        .node-label {
+            font-size: 12px;
+            pointer-events: none;
+            text-anchor: middle;
+        }
+
+        .link {
+            stroke-width: 2;
+            opacity: 0.6;
+        }
+
+        .link.command {
+            stroke: #e74c3c;
+        }
+
+        .link.state {
+            stroke: #3498db;
+        }
+
+        .link.both {
+            stroke: #9b59b6;
+            stroke-dasharray: 5,5;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .panel {
+            background: #f9f9f9;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            overflow-y: auto;
+            max-height: 300px;
+        }
+
+        .panel h3 {
+            margin-bottom: 10px;
+            color: #333;
+            font-size: 1em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 8px;
+        }
+
+        .filter-group {
+            margin-bottom: 12px;
+        }
+
+        .filter-group label {
+            display: block;
+            font-size: 0.85em;
+            margin-bottom: 4px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .filter-group select {
+            width: 100%;
+            padding: 6px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.85em;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 600;
+            margin-right: 5px;
+        }
+
+        .status-active {
+            background: #2ecc71;
+            color: white;
+        }
+
+        .status-inactive {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .status-failed {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .stat-item {
+            background: white;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #667eea;
+        }
+
+        .stat-item .label {
+            font-size: 0.8em;
+            color: #777;
+        }
+
+        .stat-item .value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 15px;
+        }
+
+        .modal-header h2 {
+            color: #333;
+        }
+
+        .close {
+            font-size: 28px;
+            font-weight: bold;
+            color: #aaa;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+
+        .close:hover {
+            color: #000;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+
+        .button-group button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+
+        .button-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .button-primary:hover {
+            background: #764ba2;
+        }
+
+        .button-secondary {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .button-secondary:hover {
+            background: #7f8c8d;
+        }
+
+        .metadata-display {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+
+        .metadata-display dt {
+            font-weight: bold;
+            color: #667eea;
+            margin-top: 8px;
+        }
+
+        .metadata-display dd {
+            margin-left: 20px;
+            color: #666;
+        }
+
+        .interface-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin: 8px 0;
+        }
+
+        .interface-tag {
+            display: inline-block;
+            padding: 4px 10px;
+            background: #e8f4f8;
+            border-left: 3px solid #3498db;
+            border-radius: 2px;
+            font-size: 0.85em;
+            color: #2c3e50;
+        }
+
+        .interface-tag.command {
+            background: #ffe8e8;
+            border-left-color: #e74c3c;
+        }
+
+        .connection-info {
+            background: #f0f7ff;
+            padding: 12px;
+            border-radius: 4px;
+            margin: 10px 0;
+            border-left: 4px solid #3498db;
+        }
+
+        .connection-status {
+            font-size: 0.9em;
+            margin: 5px 0;
+        }
+
+        .connection-status.connected {
+            color: #2ecc71;
+        }
+
+        .connection-status.disconnected {
+            color: #e74c3c;
+        }
+
+        @media (max-width: 1200px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            .panel {
+                flex: 1;
+                min-width: 200px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            header {
+                padding: 20px;
+            }
+
+            header h1 {
+                font-size: 1.8em;
+            }
+
+            .toolbar {
+                flex-direction: column;
+            }
+
+            .toolbar button, .toolbar input, .toolbar select {
+                width: 100%;
+            }
+
+            .modal-content {
+                margin: 20% auto;
+                max-width: 90%;
+            }
+        }
+
+        .tooltip {
+            position: absolute;
+            background: #333;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            pointer-events: none;
+            z-index: 100;
+            max-width: 200px;
+            word-wrap: break-word;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>ROS 2 Control Ecosystem Visualizer</h1>
+            <p>Real-time monitoring and control of your ROS 2 control stack</p>
+        </header>
+
+        <div class="main-content">
+            <div class="visualization-area">
+                <div class="toolbar">
+                    <button id="btn-reset-view">Reset View</button>
+                    <button id="btn-export">Export Graph</button>
+                    <button id="btn-load-config">Load Config</button>
+                    <button id="btn-switch-controllers">Switch Controllers</button>
+                    <button id="btn-refresh">Refresh</button>
+                    <button id="btn-clear-all" style="background-color: #e74c3c; color: white;">Clear All Nodes</button>
+                    <input type="text" id="search-input" placeholder="Search nodes...">
+                </div>
+                <div id="visualization" class="loading">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="panel">
+                    <h3>Statistics</h3>
+                    <div class="stats">
+                        <div class="stat-item">
+                            <div class="label">Controllers</div>
+                            <div class="value" id="stat-controllers">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="label">Active</div>
+                            <div class="value" id="stat-active">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="label">Hardware</div>
+                            <div class="value" id="stat-hardware">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="label">Connections</div>
+                            <div class="value" id="stat-connections">0</div>
+                        </div>
+                    </div>
+                    <div class="connection-status connected" id="ws-status">
+                        ● Connected
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3>Filters</h3>
+                    <div class="filter-group">
+                        <label>Controller Status</label>
+                        <select id="filter-controller-status">
+                            <option value="">All</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>Hardware Status</label>
+                        <select id="filter-hardware-status">
+                            <option value="">All</option>
+                            <option value="ok">OK</option>
+                            <option value="degraded">Degraded</option>
+                            <option value="unavailable">Unavailable</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3>Info</h3>
+                    <div id="info-panel" style="font-size: 0.85em; color: #666;">
+                        Click on a node to see details
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="controller-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modal-title">Controller Details</h2>
+                <span class="close" onclick="closeModal('controller-modal')">&times;</span>
+            </div>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <div id="switch-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Switch Controllers</h2>
+                <span class="close" onclick="closeModal('switch-modal')">&times;</span>
+            </div>
+            <div class="form-group">
+                <label>Controllers to Activate</label>
+                <textarea id="activate-list" placeholder="Enter controller names (comma-separated)"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Controllers to Deactivate</label>
+                <textarea id="deactivate-list" placeholder="Enter controller names (comma-separated)"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Strictness Mode</label>
+                <select id="strictness-mode">
+                    <option value="best_effort">Best Effort</option>
+                    <option value="strict">Strict</option>
+                </select>
+            </div>
+            <div class="button-group">
+                <button class="button-secondary" onclick="closeModal('switch-modal')">Cancel</button>
+                <button class="button-primary" onclick="submitSwitchRequest()">Switch</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="config-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Load Configuration</h2>
+                <span class="close" onclick="closeModal('config-modal')">&times;</span>
+            </div>
+            <div class="form-group">
+                <label>Config File Path</label>
+                <input type="text" id="config-path" placeholder="/path/to/config.yaml">
+            </div>
+            <div class="form-group">
+                <label>Or paste YAML content:</label>
+                <textarea id="config-content" placeholder="Paste YAML configuration here"></textarea>
+            </div>
+            <div class="button-group">
+                <button class="button-secondary" onclick="closeModal('config-modal')">Cancel</button>
+                <button class="button-primary" onclick="submitLoadConfig()">Load</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let ws;
+        let ecosystemState = {
+            timestamp: 0,
+            controllers: [],
+            hardwareComponents: [],
+            activeControllers: []
+        };
+        let nodes = {};
+        let links = [];
+        let simulation;
+        let svg, g, zoom;
+        let selectedNode = null;
+
+        const BACKEND_URL = `ws://${window.location.hostname}:8080`;
+        const API_URL = `http://${window.location.hostname}:8080/api`;
+
+        // Initialize visualization
+        function initVisualization() {
+            const container = document.getElementById('visualization');
+            container.innerHTML = '<svg></svg>';
+
+            svg = d3.select('#visualization svg')
+                .attr('width', container.clientWidth)
+                .attr('height', container.clientHeight);
+
+            // Create and store zoom behavior with drag enabled
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 10])
+                .on('zoom', (event) => {
+                    g.attr('transform', event.transform);
+                });
+
+            // Enable zoom and pan on the SVG background
+            svg.call(zoom);
+            
+            // Allow pan by dragging on empty space
+            svg.on('dblclick.zoom', null); // Disable double-click zoom
+
+            g = svg.append('g');
+
+            simulation = d3.forceSimulation()
+                .force('link', d3.forceLink().id(d => d.id).distance(150).strength(1))
+                .force('charge', d3.forceManyBody().strength(-200).distanceMax(300))
+                .force('center', d3.forceCenter(container.clientWidth / 2, container.clientHeight / 2).strength(0.15))
+                .force('collision', d3.forceCollide().radius(50).strength(0.8));
+        }
+
+        // Connect to WebSocket
+        function connectWebSocket() {
+            ws = new WebSocket(BACKEND_URL);
+
+            ws.onopen = () => {
+                console.log('✅ WebSocket connected');
+                updateWSStatus(true);
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const message = JSON.parse(event.data);
+                    handleWebSocketMessage(message);
+                } catch (error) {
+                    console.error('Failed to parse message:', error);
+                }
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                updateWSStatus(false);
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                updateWSStatus(false);
+            };
+        }
+
+        // Handle WebSocket messages
+        function handleWebSocketMessage(message) {
+            console.log('Received:', message.type);
+
+            switch (message.type) {
+                case 'initial_state':
+                    ecosystemState = message.payload;
+                    updateVisualization();
+                    updateStats();
+                    break;
+
+                case 'state_updated':
+                    ecosystemState = message.payload;
+                    updateVisualization();
+                    updateStats();
+                    break;
+
+                case 'config_loaded':
+                    console.log('Config loaded:', message.payload.config);
+                    alert('Configuration loaded successfully!');
+                    break;
+
+                case 'switch_request':
+                    console.log('Switch request:', message.payload);
+                    // Update controllers with new status
+                    if (message.payload.updatedControllers) {
+                        message.payload.updatedControllers.forEach(updated => {
+                            const existing = ecosystemState.controllers.find(c => c.name === updated.name);
+                            if (existing) {
+                                existing.status = updated.status;
+                            }
+                        });
+                        // Refresh visualization with updated states
+                        updateVisualization();
+                        alert(`Controllers switched successfully!\nActivated: ${message.payload.activate.join(', ') || 'none'}\nDeactivated: ${message.payload.deactivate.join(', ') || 'none'}`);
+                    }
+                    break;
+
+                case 'error':
+                    console.error('Backend error:', message.payload.message);
+                    alert('Error: ' + message.payload.message);
+                    break;
+            }
+        }
+
+        // Update visualization
+        function updateVisualization() {
+            // Clear previous elements
+            g.selectAll('*').remove();
+
+            // Rebuild nodes and links
+            nodes = {};
+            links = [];
+
+            // Add controllers as nodes
+            ecosystemState.controllers.forEach(controller => {
+                nodes[controller.name] = {
+                    id: controller.name,
+                    type: 'controller',
+                    status: controller.status,
+                    data: controller
+                };
+            });
+
+            // Add hardware components as nodes
+            ecosystemState.hardwareComponents.forEach(hw => {
+                nodes[hw.name] = {
+                    id: hw.name,
+                    type: 'hardware',
+                    status: hw.status,
+                    data: hw
+                };
+            });
+
+            // Create links based on interfaces
+            const nodeArray = Object.values(nodes);
+            for (let i = 0; i < nodeArray.length; i++) {
+                for (let j = i + 1; j < nodeArray.length; j++) {
+                    const node1 = nodeArray[i];
+                    const node2 = nodeArray[j];
+
+                    let linkType = null;
+                    if (node1.data.commandInterfaces && node1.data.stateInterfaces &&
+                        node2.data.commandInterfaces && node2.data.stateInterfaces) {
+
+                        const hasCommand = node1.data.commandInterfaces.some(ci =>
+                            node2.data.stateInterfaces.includes(ci)
+                        );
+                        const hasState = node1.data.stateInterfaces.some(si =>
+                            node2.data.commandInterfaces.includes(si)
+                        );
+
+                        if (hasCommand && hasState) {
+                            linkType = 'both';
+                        } else if (hasCommand) {
+                            linkType = 'command';
+                        } else if (hasState) {
+                            linkType = 'state';
+                        }
+                    }
+
+                    if (linkType) {
+                        links.push({
+                            source: node1,
+                            target: node2,
+                            type: linkType
+                        });
+                    }
+                }
+            }
+
+            // Draw links
+            const link = g.selectAll('line')
+                .data(links)
+                .enter()
+                .append('line')
+                .attr('class', d => 'link ' + d.type)
+                .attr('stroke-width', 2)
+                .attr('stroke', d => {
+                    if (d.type === 'command') return '#e74c3c';  // RED
+                    if (d.type === 'state') return '#3498db';    // BLUE
+                    if (d.type === 'both') return '#9b59b6';     // PURPLE
+                    return '#999';  // Default gray
+                })
+                .attr('stroke-dasharray', d => d.type === 'both' ? '5,5' : 'none')
+                .attr('opacity', 0.6);
+
+            // Draw nodes
+            const nodeSelection = g.selectAll('g.node')
+                .data(Object.values(nodes))
+                .enter()
+                .append('g')
+                .attr('class', 'node')
+                .call(d3.drag()
+                    .on('start', dragStarted)
+                    .on('drag', dragged)
+                    .on('end', dragEnded)
+                );
+
+            // Add shapes based on type
+            nodeSelection.each(function(d) {
+                const shape = d3.select(this);
+                if (d.type === 'hardware') {
+                    shape.append('rect')
+                        .attr('x', -15)
+                        .attr('y', -15)
+                        .attr('width', 30)
+                        .attr('height', 30)
+                        .attr('rx', 4)
+                        .style('fill', getStatusColor(d.status))
+                        .style('stroke', '#333')
+                        .style('stroke-width', 2);
+                } else {
+                    shape.append('circle')
+                        .attr('r', 15)
+                        .style('fill', getStatusColor(d.status))
+                        .style('stroke', '#333')
+                        .style('stroke-width', 2);
+                }
+
+                shape.on('click', (event, clickedData) => {
+                    showNodeDetails(clickedData);
+                });
+            });
+
+            // Add labels
+            nodeSelection.append('text')
+                .attr('class', 'node-label')
+                .attr('dy', 4)
+                .text(d => d.id.substring(0, 3))
+                .style('font-size', '10px')
+                .style('font-weight', 'bold')
+                .style('fill', '#fff');
+
+            // Update simulation
+            simulation.nodes(Object.values(nodes));
+            simulation.force('link').links(links);
+
+            simulation.on('tick', () => {
+                link
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+
+                nodeSelection.attr('transform', d => `translate(${d.x},${d.y})`);
+            });
+
+            simulation.alpha(1).restart();
+        }
+
+        // Get color based on status
+        function getStatusColor(status) {
+            switch (status) {
+                case 'active':
+                case 'ok':
+                    return '#2ecc71';
+                case 'inactive':
+                case 'degraded':
+                    return '#f39c12';
+                case 'failed':
+                case 'unavailable':
+                    return '#e74c3c';
+                default:
+                    return '#95a5a6';
+            }
+        }
+
+        // Show node details
+        function showNodeDetails(node) {
+            selectedNode = node;
+            const modal = document.getElementById('controller-modal');
+            const title = document.getElementById('modal-title');
+            const body = document.getElementById('modal-body');
+
+            title.textContent = node.type === 'controller' ? 'Controller Details' : 'Hardware Component Details';
+
+            let html = '<div class="metadata-display"><dl>';
+            html += `<dt>Name:</dt><dd>${node.id}</dd>`;
+            html += `<dt>Type:</dt><dd>${node.type}</dd>`;
+            html += `<dt>Status:</dt><dd><span class="status-badge status-${node.status}">${node.status.toUpperCase()}</span></dd>`;
+
+            if (node.data.commandInterfaces && node.data.commandInterfaces.length > 0) {
+                html += `<dt>Command Interfaces:</dt><dd><div class="interface-list">`;
+                node.data.commandInterfaces.forEach(ci => {
+                    html += `<span class="interface-tag command">${ci}</span>`;
+                });
+                html += `</div></dd>`;
+            }
+
+            if (node.data.stateInterfaces && node.data.stateInterfaces.length > 0) {
+                html += `<dt>State Interfaces:</dt><dd><div class="interface-list">`;
+                node.data.stateInterfaces.forEach(si => {
+                    html += `<span class="interface-tag">${si}</span>`;
+                });
+                html += `</div></dd>`;
+            }
+
+            html += '</dl></div>';
+            body.innerHTML = html;
+            modal.style.display = 'block';
+        }
+
+        // Update statistics
+        function updateStats() {
+            document.getElementById('stat-controllers').textContent = ecosystemState.controllers.length;
+            document.getElementById('stat-active').textContent = ecosystemState.activeControllers.length;
+            document.getElementById('stat-hardware').textContent = ecosystemState.hardwareComponents.length;
+            document.getElementById('stat-connections').textContent = links.length;
+        }
+
+        // Update WebSocket status
+        function updateWSStatus(connected) {
+            const status = document.getElementById('ws-status');
+            if (connected) {
+                status.className = 'connection-status connected';
+                status.textContent = '● Connected';
+            } else {
+                status.className = 'connection-status disconnected';
+                status.textContent = '● Disconnected';
+            }
+        }
+
+        // Drag functions
+        function dragStarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragEnded(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // Modal functions
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        function submitSwitchRequest() {
+            const activate = document.getElementById('activate-list').value.split(',').map(s => s.trim()).filter(s => s);
+            const deactivate = document.getElementById('deactivate-list').value.split(',').map(s => s.trim()).filter(s => s);
+            const strictness = document.getElementById('strictness-mode').value;
+
+            if (!activate.length && !deactivate.length) {
+                alert('Please enter at least one controller');
+                return;
+            }
+
+            fetch(`${API_URL}/switch-controllers`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ activate, deactivate, strictness })
+            })
+            .then(r => r.json())
+            .then(data => {
+                alert('Switch request submitted!');
+                closeModal('switch-modal');
+            })
+            .catch(err => alert('Error: ' + err.message));
+        }
+
+        function submitLoadConfig() {
+            const configPath = document.getElementById('config-path').value;
+            const configContent = document.getElementById('config-content').value;
+
+            if (!configPath && !configContent) {
+                alert('Please provide either a file path or paste YAML content');
+                return;
+            }
+
+            // Use different endpoints based on input
+            const endpoint = configContent ? '/load-config-content' : '/load-config';
+            const payload = configContent ? { content: configContent } : { configPath };
+
+            fetch(`${API_URL}${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success || data.applied !== undefined) {
+                    alert(`Configuration loaded successfully!\nAdded: ${data.applied || 0} nodes`);
+                    document.getElementById('config-path').value = '';
+                    document.getElementById('config-content').value = '';
+                    closeModal('config-modal');
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(err => alert('Error: ' + err.message));
+        }
+
+        // Event listeners
+        document.getElementById('btn-reset-view').addEventListener('click', () => {
+            const container = document.getElementById('visualization');
+            
+            // Calculate bounds of all nodes
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            
+            Object.values(nodes).forEach(node => {
+                minX = Math.min(minX, node.x);
+                minY = Math.min(minY, node.y);
+                maxX = Math.max(maxX, node.x);
+                maxY = Math.max(maxY, node.y);
+            });
+            
+            // If no nodes, just center the view
+            if (!isFinite(minX)) {
+                const transform = d3.zoomIdentity
+                    .translate(container.clientWidth / 2, container.clientHeight / 2)
+                    .scale(1);
+                svg.transition().duration(750).call(zoom.transform, transform);
+                return;
+            }
+            
+            // Calculate center and zoom to fit all nodes
+            const centerX = (minX + maxX) / 2;
+            const centerY = (minY + maxY) / 2;
+            const width = maxX - minX;
+            const height = maxY - minY;
+            
+            // Add padding
+            const padding = 100;
+            const scale = 0.8 / Math.max(width / container.clientWidth, height / container.clientHeight);
+            
+            const transform = d3.zoomIdentity
+                .translate(container.clientWidth / 2, container.clientHeight / 2)
+                .scale(scale)
+                .translate(-centerX, -centerY);
+                
+            svg.transition().duration(750).call(zoom.transform, transform);
+        });
+
+        document.getElementById('btn-load-config').addEventListener('click', () => {
+            document.getElementById('config-modal').style.display = 'block';
+        });
+
+        document.getElementById('btn-switch-controllers').addEventListener('click', () => {
+            document.getElementById('switch-modal').style.display = 'block';
+        });
+
+        document.getElementById('btn-refresh').addEventListener('click', () => {
+            fetch(`${API_URL}/ecosystem-state`)
+                .then(r => r.json())
+                .then(data => {
+                    ecosystemState = data;
+                    updateVisualization();
+                    updateStats();
+                })
+                .catch(err => console.error('Refresh error:', err));
+        });
+
+        document.getElementById('btn-export').addEventListener('click', () => {
+            const exportData = {
+                timestamp: new Date().toISOString(),
+                ecosystem: ecosystemState,
+                visualization: {
+                    nodes: Object.values(nodes),
+                    links: links
+                }
+            };
+            const dataStr = JSON.stringify(exportData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `ecosystem-export-${Date.now()}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            alert('Graph exported successfully!');
+        });
+
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+            if (confirm('Are you sure you want to remove ALL nodes? This cannot be undone!')) {
+                const allControllers = ecosystemState.controllers.map(c => c.name);
+                const allHardware = ecosystemState.hardwareComponents.map(h => h.name);
+                
+                // Remove all controllers
+                allControllers.forEach(name => {
+                    fetch(`${API_URL}/remove-node`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, type: 'controller' })
+                    }).catch(err => console.error('Error removing controller:', err));
+                });
+                
+                // Remove all hardware
+                allHardware.forEach(name => {
+                    fetch(`${API_URL}/remove-node`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, type: 'hardware' })
+                    }).catch(err => console.error('Error removing hardware:', err));
+                });
+                
+                // Clear local state
+                setTimeout(() => {
+                    ecosystemState.controllers = [];
+                    ecosystemState.hardwareComponents = [];
+                    updateVisualization();
+                    updateStats();
+                    alert('All nodes cleared!');
+                }, 500);
+            }
+        });
+
+        document.getElementById('search-input').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const nodeSelection = g.selectAll('g.node');
+            
+            nodeSelection.style('opacity', (d) => {
+                if (!searchTerm) return 1;
+                return d.id.toLowerCase().includes(searchTerm) ? 1 : 0.2;
+            });
+
+            if (searchTerm) {
+                nodeSelection.style('filter', (d) => {
+                    if (d.id.toLowerCase().includes(searchTerm)) {
+                        return 'drop-shadow(0 0 5px rgba(102, 126, 234, 0.8))';
+                    }
+                    return 'none';
+                });
+            } else {
+                nodeSelection.style('filter', 'none');
+            }
+        });
+
+        document.getElementById('filter-controller-status').addEventListener('change', (e) => {
+            const controllerStatus = e.target.value;
+            const hardwareStatus = document.getElementById('filter-hardware-status').value;
+            applyFilters(controllerStatus, hardwareStatus);
+        });
+
+        document.getElementById('filter-hardware-status').addEventListener('change', (e) => {
+            const hardwareStatus = e.target.value;
+            const controllerStatus = document.getElementById('filter-controller-status').value;
+            applyFilters(controllerStatus, hardwareStatus);
+        });
+
+        function applyFilters(controllerStatus, hardwareStatus) {
+            const nodeSelection = g.selectAll('g.node');
+            const linkSelection = g.selectAll('line.link');
+
+            nodeSelection.style('opacity', (d) => {
+                if (d.type === 'controller' && controllerStatus && d.status !== controllerStatus) {
+                    return 0.2;
+                }
+                if (d.type === 'hardware' && hardwareStatus && d.status !== hardwareStatus) {
+                    return 0.2;
+                }
+                return 1;
+            });
+
+            linkSelection.style('opacity', (d) => {
+                const sourceVisible = d.source.type === 'controller' ? 
+                    (!controllerStatus || d.source.status === controllerStatus) : 
+                    (!hardwareStatus || d.source.status === hardwareStatus);
+                const targetVisible = d.target.type === 'controller' ? 
+                    (!controllerStatus || d.target.status === controllerStatus) : 
+                    (!hardwareStatus || d.target.status === hardwareStatus);
+                
+                return (sourceVisible && targetVisible) ? 0.6 : 0.1;
+            });
+        }
+
+        window.addEventListener('click', (event) => {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        });
+
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', () => {
+            initVisualization();
+            connectWebSocket();
+        });
+
+        window.addEventListener('resize', () => {
+            const container = document.getElementById('visualization');
+            svg.attr('width', container.clientWidth).attr('height', container.clientHeight);
+            simulation.force('center', d3.forceCenter(container.clientWidth / 2, container.clientHeight / 2));
+        });
+    </script>
+</body>
+</html>
